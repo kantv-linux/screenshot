@@ -152,14 +152,15 @@ hl.layer_rule({ match = { namespace = "^screenshot$" }, no_anim = true, animatio
 
 ### Agent 自动截图
 
-不显示交互界面，直接把整个桌面（所有显示器合成一张图）存成 PNG，方便 Agent 程序化查看屏幕：
+不显示交互界面，直接把截图存成 PNG，方便 Agent 程序化查看屏幕：
 
 ```sh
-screenshot --auto                              # 存到 OMARCHY_SCREENSHOT_DIR 或图片目录
+screenshot --auto                              # 整个桌面（所有显示器合成一张），存到默认目录
+screenshot --auto --monitor DP-1               # 只截指定显示器，保存到默认目录
 screenshot --auto --output /home/you/test.png  # 存到指定路径
 ```
 
-成功时把保存文件的绝对路径打印到标准输出，失败时把原因写到标准错误并返回非零退出码。截图与交互模式一样排除鼠标光标。可与 `--delay` 组合，先倒计时再保存。
+成功时把保存文件的绝对路径打印到标准输出，失败时把原因写到标准错误并返回非零退出码。`--monitor` 的名称是 `hyprctl monitors` 的输出名（如 `DP-1`、`HDMI-A-1`），只截该显示器的原始分辨率画面，可与 `--output` 组合，名称不存在时会在标准错误列出可用名称。截图与交互模式一样排除鼠标光标。可与 `--delay` 组合，先倒计时再保存。
 
 ### AUR 发布
 

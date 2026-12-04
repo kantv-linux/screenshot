@@ -152,14 +152,15 @@ hl.layer_rule({ match = { namespace = "^screenshot$" }, no_anim = true, animatio
 
 ### Agent screenshots
 
-Save the whole desktop (all monitors composed into one image) as a PNG without showing the interface, so an agent can inspect the screen programmatically:
+Save a capture as a PNG without showing the interface, so an agent can inspect the screen programmatically:
 
 ```sh
-screenshot --auto                              # save under OMARCHY_SCREENSHOT_DIR or the pictures directory
+screenshot --auto                              # whole desktop (all monitors composed), saved to the default directory
+screenshot --auto --monitor DP-1               # only the named monitor, saved to the default directory
 screenshot --auto --output /home/you/test.png  # save to a specific path
 ```
 
-On success the absolute path of the saved file is printed to standard output; on failure the reason goes to standard error and the exit code is non-zero. The capture excludes the mouse cursor just like the interactive mode. `--delay` can be combined with it to count down before saving.
+On success the absolute path of the saved file is printed to standard output; on failure the reason goes to standard error and the exit code is non-zero. `--monitor` takes an output name from `hyprctl monitors` (such as `DP-1` or `HDMI-A-1`) and keeps that monitor's native resolution, like `grim -o`; it combines with `--output`, and an unknown name lists the available ones on standard error. The capture excludes the mouse cursor just like the interactive mode. `--delay` can be combined with it to count down before saving.
 
 ### AUR publishing
 
