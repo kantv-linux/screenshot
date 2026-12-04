@@ -12,6 +12,7 @@ A Qt 6 screenshot and annotation tool for Hyprland and Omarchy, with frozen over
 - Copy or save in one click, or double-click the selection to copy it.
 - Pin screenshots and annotations above other windows, keep multiple pins, drag across monitors, and dismiss each with its top-right × button.
 - Customize the annotation color and the light or dark theme; the app remembers your preferences.
+- Capture without the interface and print the saved path, so an agent can take screenshots automatically.
 - Use it in 42 language or regional variants, with multiple monitors, mixed scaling, and rotated screens.
 
 ## Controls
@@ -148,6 +149,17 @@ Omarchy's overlay fade-in can add up to 400 ms. For immediate display, add this 
 ```lua
 hl.layer_rule({ match = { namespace = "^screenshot$" }, no_anim = true, animation = "none" })
 ```
+
+### Agent screenshots
+
+Save the whole desktop (all monitors composed into one image) as a PNG without showing the interface, so an agent can inspect the screen programmatically:
+
+```sh
+screenshot --auto                              # save under OMARCHY_SCREENSHOT_DIR or the pictures directory
+screenshot --auto --output /home/you/test.png  # save to a specific path
+```
+
+On success the absolute path of the saved file is printed to standard output; on failure the reason goes to standard error and the exit code is non-zero. The capture excludes the mouse cursor just like the interactive mode. `--delay` can be combined with it to count down before saving.
 
 ### AUR publishing
 

@@ -12,8 +12,10 @@
 
 #include <LayerShellQt/window.h>
 #include <QCommandLineParser>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -34,6 +36,7 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QSocketNotifier>
+#include <QStandardPaths>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -172,7 +175,16 @@ int main(int argc, char **argv) {
   QList<QCommandLineOption> options = {
       {QStringLiteral("language"), QString(), QStringLiteral("locale")},
       {QStringLiteral("delay"), QString(), QStringLiteral("seconds"),
-       QStringLiteral("0")}};
+       QStringLiteral("0")},
+      // Agent-facing capture: no interface, image goes straight to a file.
+      // The English descriptions stay out of the translation catalogs on
+      // purpose, like the error text for --delay.
+      {QStringLiteral("auto"),
+       QStringLiteral("Capture the whole desktop without the interface and "
+                      "save it as PNG.")},
+      {QStringLiteral("output"),
+       QStringLiteral("Save the capture to this path (with --auto)"),
+       QStringLiteral("file")}};
   for (const QString &test :
        {QStringLiteral("self-test"), QStringLiteral("ui-self-test"),
         QStringLiteral("scroll-stitch-test"),
@@ -453,6 +465,59 @@ int main(int argc, char **argv) {
   if (!controller.startCapture(&error)) {
     qCritical().noquote() << error;
     return 1;
+  }
+
+  // --auto: save a full-desktop capture without the interface so an agent can
+  // look at the screen the way takeScreenshot does on Android. --output picks
+  // the file; without it the path follows the interactive save location.
+  if (parser.isSet(QStringLiteral("auto"))) {
+    if (!controller.finishCapture(&error)) {
+      qCritical().noquote() << error;
+      return 1;
+    }
+    QRectF desktop;
+    for (const auto &monitor : controller.monitors())
+      desktop = desktop.united(monitor.geometry);
+    // Select the whole desktop through the same path the interface uses, so
+    // renderedImage() composes every monitor at its desktop position.
+    const QPointF origin = controller.monitors().front().geometry.topLeft();
+    controller.pointerPress(0, desktop.x() - origin.x(),
+                            desktop.y() - origin.y());
+    controller.pointerMove(0, desktop.right() - origin.x(),
+                           desktop.bottom() - origin.y());
+    controller.pointerRelease(0, desktop.right() - origin.x(),
+                              desktop.bottom() - origin.y());
+    const QImage image = controller.renderedImage();
+    if (image.isNull()) {
+      qCritical() << "Cannot capture the desktop.";
+      return 1;
+    }
+    QString path = parser.value(QStringLiteral("output"));
+    if (path.isEmpty()) {
+      QString directory = qEnvironmentVariable("OMARCHY_SCREENSHOT_DIR");
+      if (directory.isEmpty())
+        directory =
+            QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+      if (directory.isEmpty())
+        directory = QDir::homePath() + QStringLiteral("/Pictures");
+      if (!QDir().mkpath(directory)) {
+        qCritical() << "Cannot create directory:" << directory;
+        return 1;
+      }
+      path = QDir(directory).filePath(QStringLiteral("screenshot-%1.png").arg(
+          QDateTime::currentDateTime().toString(
+              QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"))));
+    } else if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
+      qCritical() << "Cannot create directory:"
+                  << QFileInfo(path).absolutePath();
+      return 1;
+    }
+    if (!image.save(path, "PNG")) {
+      qCritical() << "Cannot save:" << path;
+      return 1;
+    }
+    QTextStream(stdout) << QFileInfo(path).absoluteFilePath() << '\n';
+    return 0;
   }
 
   if (app.arguments().contains(QStringLiteral("--scroll-integration-test"))) {
