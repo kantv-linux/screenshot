@@ -184,7 +184,10 @@ int main(int argc, char **argv) {
                       "save it as PNG.")},
       {QStringLiteral("output"),
        QStringLiteral("Save the capture to this path (with --auto)"),
-       QStringLiteral("file")}};
+       QStringLiteral("file")},
+      {QStringLiteral("monitor"),
+       QStringLiteral("Capture only this monitor (with --auto)"),
+       QStringLiteral("name")}};
   for (const QString &test :
        {QStringLiteral("self-test"), QStringLiteral("ui-self-test"),
         QStringLiteral("scroll-stitch-test"),
@@ -467,30 +470,52 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // --auto: save a full-desktop capture without the interface so an agent can
-  // look at the screen the way takeScreenshot does on Android. --output picks
-  // the file; without it the path follows the interactive save location.
+  // --auto: save a capture without the interface so an agent can look at the
+  // screen the way takeScreenshot does on Android. --output picks the file;
+  // without it the path follows the interactive save location. --monitor
+  // limits the capture to one output, the whole desktop otherwise.
   if (parser.isSet(QStringLiteral("auto"))) {
     if (!controller.finishCapture(&error)) {
       qCritical().noquote() << error;
       return 1;
     }
-    QRectF desktop;
-    for (const auto &monitor : controller.monitors())
-      desktop = desktop.united(monitor.geometry);
-    // Select the whole desktop through the same path the interface uses, so
-    // renderedImage() composes every monitor at its desktop position.
-    const QPointF origin = controller.monitors().front().geometry.topLeft();
-    controller.pointerPress(0, desktop.x() - origin.x(),
-                            desktop.y() - origin.y());
-    controller.pointerMove(0, desktop.right() - origin.x(),
-                           desktop.bottom() - origin.y());
-    controller.pointerRelease(0, desktop.right() - origin.x(),
-                              desktop.bottom() - origin.y());
-    const QImage image = controller.renderedImage();
-    if (image.isNull()) {
-      qCritical() << "Cannot capture the desktop.";
-      return 1;
+    QImage image;
+    const QString wantedMonitor = parser.value(QStringLiteral("monitor"));
+    if (!wantedMonitor.isEmpty()) {
+      // One output keeps its own pixels, like grim with -o, instead of
+      // scaling up to the desktop's largest monitor scale.
+      for (const auto &monitor : controller.monitors()) {
+        if (monitor.name == wantedMonitor) {
+          image = monitor.image;
+          break;
+        }
+      }
+      if (image.isNull()) {
+        QStringList names;
+        for (const auto &monitor : controller.monitors())
+          names.append(monitor.name);
+        qCritical() << "Unknown monitor:" << wantedMonitor
+                    << "available:" << names.join(QStringLiteral(", "));
+        return 1;
+      }
+    } else {
+      QRectF desktop;
+      for (const auto &monitor : controller.monitors())
+        desktop = desktop.united(monitor.geometry);
+      // Select the whole desktop through the same path the interface uses, so
+      // renderedImage() composes every monitor at its desktop position.
+      const QPointF origin = controller.monitors().front().geometry.topLeft();
+      controller.pointerPress(0, desktop.x() - origin.x(),
+                              desktop.y() - origin.y());
+      controller.pointerMove(0, desktop.right() - origin.x(),
+                             desktop.bottom() - origin.y());
+      controller.pointerRelease(0, desktop.right() - origin.x(),
+                                desktop.bottom() - origin.y());
+      image = controller.renderedImage();
+      if (image.isNull()) {
+        qCritical() << "Cannot capture the desktop.";
+        return 1;
+      }
     }
     QString path = parser.value(QStringLiteral("output"));
     if (path.isEmpty()) {
